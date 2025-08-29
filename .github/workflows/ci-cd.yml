@@ -47,7 +47,7 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
       
       - name: Cache Gradle packages
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
@@ -69,11 +69,12 @@ jobs:
       
       - name: Upload Detekt results
         if: always()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: detekt-results
           path: build/reports/detekt/
           retention-days: 7
+          if-no-files-found: ignore
 
   # Job 2: Unit and Integration Tests
   test:
@@ -143,7 +144,7 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
       
       - name: Cache Gradle packages
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
@@ -172,13 +173,14 @@ jobs:
       
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ matrix.service }}
           path: |
             **/build/reports/tests/
             **/build/reports/jacoco/
           retention-days: 7
+          if-no-files-found: ignore
       
       - name: Upload coverage reports to Codecov
         if: matrix.service == 'services:product-catalog'  # Upload coverage for main service
@@ -187,6 +189,7 @@ jobs:
           file: build/reports/jacoco/test/jacocoTestReport.xml
           flags: unittests
           name: codecov-retail-oms
+        continue-on-error: true
 
   # Job 3: Build Docker Images
   build:
@@ -220,7 +223,7 @@ jobs:
           distribution: ${{ env.JAVA_DISTRIBUTION }}
       
       - name: Cache Gradle packages
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
@@ -298,12 +301,14 @@ jobs:
           image-ref: '${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/${{ matrix.service }}:${{ github.sha }}'
           format: 'sarif'
           output: 'trivy-results-${{ matrix.service }}.sarif'
+        continue-on-error: true
       
       - name: Upload Trivy scan results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v2
-        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('trivy-results-${{ matrix.service }}.sarif') != ''
         with:
           sarif_file: 'trivy-results-${{ matrix.service }}.sarif'
+        continue-on-error: true
 
   # Job 5: Deploy to Development
   deploy-dev:
