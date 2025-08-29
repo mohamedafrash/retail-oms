@@ -1,0 +1,53 @@
+# Kubernetes namespace for retail-oms application
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: retail-oms
+  labels:
+    name: retail-oms
+    environment: development
+    project: e-commerce-microservices
+---
+# ConfigMap for common application configurations
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: common-config
+  namespace: retail-oms
+data:
+  # Database configurations
+  POSTGRES_HOST: "postgres-service"
+  POSTGRES_PORT: "5432"
+  
+  # Kafka configurations
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-service:9092"
+  
+  # Redis configurations  
+  REDIS_HOST: "redis-service"
+  REDIS_PORT: "6379"
+  
+  # Monitoring configurations
+  PROMETHEUS_URL: "prometheus-service:9090"
+  JAEGER_ENDPOINT: "jaeger-service:14268"
+  
+  # Application configurations
+  SPRING_PROFILES_ACTIVE: "kubernetes"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,metrics,prometheus"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
+  LOGGING_LEVEL_ROOT: "INFO"
+  LOGGING_LEVEL_COM_RETAIL_OMS: "DEBUG"
+---
+# Secret for sensitive configurations
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secrets
+  namespace: retail-oms
+type: Opaque
+data:
+  # Base64 encoded values
+  # postgres-password: cG9zdGdyZXNfcGFzc3dvcmQ= (postgres_password)
+  postgres-password: cG9zdGdyZXNfcGFzc3dvcmQ=
+  
+  # jwt-secret: bXlWZXJ5TG9uZ1NlY3JldEtleVRoYXRTaG91bGRCZUF0TGVhc3QyNTZCaXRzRm9ySFMyNTZBbGdvcml0aG0=
+  jwt-secret: bXlWZXJ5TG9uZ1NlY3JldEtleVRoYXRTaG91bGRCZUF0TGVhc3QyNTZCaXRzRm9ySFMyNTZBbGdvcml0aG0=

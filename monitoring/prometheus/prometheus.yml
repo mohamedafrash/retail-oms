@@ -1,0 +1,128 @@
+# Prometheus configuration for retail-oms microservices monitoring
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: 'development'
+    system: 'retail-oms'
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+          - alertmanager:9093
+
+# Load rules once and periodically evaluate them
+rule_files:
+  - "alerts/*.yml"
+
+# Scrape configurations for all microservices
+scrape_configs:
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'prometheus'
+          
+  # API Gateway monitoring
+  - job_name: 'api-gateway'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['api-gateway:8080']
+        labels:
+          service: 'api-gateway'
+          tier: 'gateway'
+          
+  # Product Catalog Service
+  - job_name: 'product-catalog'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['product-catalog:8093']
+        labels:
+          service: 'product-catalog'
+          tier: 'backend'
+          domain: 'catalog'
+          
+  # Order Service
+  - job_name: 'order-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['order-service:8094']
+        labels:
+          service: 'order-service'
+          tier: 'backend'
+          domain: 'orders'
+          
+  # Payment Service
+  - job_name: 'payment-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['payment-service:8095']
+        labels:
+          service: 'payment-service'
+          tier: 'backend'
+          domain: 'payments'
+          
+  # User Service
+  - job_name: 'user-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['user-service:8096']
+        labels:
+          service: 'user-service'
+          tier: 'backend'
+          domain: 'users'
+          
+  # Notification Service
+  - job_name: 'notification-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['notification-service:8097']
+        labels:
+          service: 'notification-service'
+          tier: 'backend'
+          domain: 'notifications'
+          
+  # Infrastructure monitoring
+  - job_name: 'postgres-exporter'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels:
+          service: 'postgresql'
+          tier: 'database'
+          
+  - job_name: 'kafka-exporter'
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+        labels:
+          service: 'kafka'
+          tier: 'messaging'
+          
+  - job_name: 'redis-exporter'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+        labels:
+          service: 'redis'
+          tier: 'cache'
+          
+  # JVM and application metrics scraping with relabeling
+  - job_name: 'spring-boot-services'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: 
+        - 'api-gateway:8080'
+        - 'product-catalog:8093'
+        - 'order-service:8094'
+        - 'payment-service:8095'
+        - 'user-service:8096'
+        - 'notification-service:8097'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+      - source_labels: [__address__]
+        regex: '([^:]+):\d+'
+        target_label: service
+        replacement: '${1}'

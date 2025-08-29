@@ -1,0 +1,91 @@
+server:
+  port: 8093
+
+spring:
+  application:
+    name: product-catalog-service
+    
+  datasource:
+    url: jdbc:postgresql://localhost:5432/product_catalog
+    username: product_user
+    password: product_pass
+    driver-class-name: org.postgresql.Driver
+    
+  jpa:
+    hibernate:
+      ddl-auto: update
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        
+  jackson:
+    default-property-inclusion: NON_NULL
+    
+  # Kafka Configuration
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+    consumer:
+      group-id: product-catalog-service
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+    
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+    metrics:
+      enabled: true
+    prometheus:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      percentiles:
+        http.server.requests: 0.5, 0.95, 0.99
+    tags:
+      application: ${spring.application.name}
+      environment: development
+  # Distributed Tracing Configuration
+  tracing:
+    sampling:
+      probability: 1.0  # Sample 100% of traces in development
+  zipkin:
+    tracing:
+      endpoint: http://localhost:9411/api/v2/spans
+
+# OpenTelemetry Configuration
+otel:
+  service:
+    name: ${spring.application.name}
+  exporter:
+    jaeger:
+      endpoint: http://localhost:14268/api/traces
+  resource:
+    attributes:
+      service.name: ${spring.application.name}
+      service.version: "1.0.0"
+      environment: development
+
+logging:
+  level:
+    com.retail.oms: DEBUG
+    org.springframework.web: INFO
+    org.hibernate.SQL: DEBUG
+    org.springframework.kafka: INFO
+

@@ -1,0 +1,131 @@
+# PostgreSQL StatefulSet for persistent database storage
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  namespace: retail-oms
+  labels:
+    app: postgres
+    tier: database
+spec:
+  ports:
+    - port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: retail-oms
+  labels:
+    app: postgres
+    tier: database
+spec:
+  serviceName: postgres-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+        tier: database
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: "retail_oms"
+            - name: POSTGRES_USER
+              value: "postgres"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: postgres-password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: postgres-storage
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+            initialDelaySeconds: 5
+            periodSeconds: 5
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
+---
+# PostgreSQL initialization job to create service-specific databases
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-init
+  namespace: retail-oms
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h postgres-service -p 5432 -U postgres; do
+                echo "Waiting for PostgreSQL to be ready..."
+                sleep 2
+              done
+      containers:
+        - name: postgres-init
+          image: postgres:16-alpine
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: postgres-password
+          command:
+            - sh
+            - -c
+            - |
+              # Create databases for each service
+              psql -h postgres-service -U postgres -c "CREATE DATABASE IF NOT EXISTS product_catalog;"
+              psql -h postgres-service -U postgres -c "CREATE DATABASE IF NOT EXISTS order_service;"
+              psql -h postgres-service -U postgres -c "CREATE DATABASE IF NOT EXISTS payment_service;"
+              psql -h postgres-service -U postgres -c "CREATE DATABASE IF NOT EXISTS user_service;"
+              psql -h postgres-service -U postgres -c "CREATE DATABASE IF NOT EXISTS notification_service;"
+              echo "Database initialization completed"
+      restartPolicy: Never
+  backoffLimit: 3

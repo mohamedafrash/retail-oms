@@ -1,0 +1,166 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  
+  cloud:
+    gateway:
+      # Global CORS configuration
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: 
+              - "http://localhost:3000"
+              - "https://*.retail-oms.com"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+            maxAge: 3600
+      
+      # Service discovery and load balancing
+      discovery:
+        locator:
+          enabled: false
+      
+      # Route definitions
+      routes:
+        # Product Catalog Service Routes
+        - id: product-catalog-service
+          uri: http://localhost:8093
+          predicates:
+            - Path=/api/v1/products/**
+          filters:
+            - RewritePath=/api/v1/products/(?<segment>.*), /api/v1/products/$\{segment}
+            - name: Retry
+              args:
+                retries: 3
+                methods: GET,POST
+            - name: CircuitBreaker
+              args:
+                name: product-catalog-circuit-breaker
+                fallbackUri: forward:/fallback/products
+        
+        # Order Service Routes (Sync)
+        - id: order-service-sync
+          uri: http://localhost:8094
+          predicates:
+            - Path=/api/v1/orders/**
+          filters:
+            - RewritePath=/api/v1/orders/(?<segment>.*), /api/v1/orders/$\{segment}
+            - name: Retry
+              args:
+                retries: 2
+                methods: GET
+            - name: CircuitBreaker
+              args:
+                name: order-service-circuit-breaker
+                fallbackUri: forward:/fallback/orders
+        
+        # Order Service Routes (Event-Driven)
+        - id: order-service-async
+          uri: http://localhost:8094
+          predicates:
+            - Path=/api/v2/orders/**
+          filters:
+            - RewritePath=/api/v2/orders/(?<segment>.*), /api/v2/orders/$\{segment}
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.requestedTokens: 1
+        
+        # Payment Service Routes  
+        - id: payment-service
+          uri: http://localhost:8095
+          predicates:
+            - Path=/api/v1/payments/**
+          filters:
+            - RewritePath=/api/v1/payments/(?<segment>.*), /api/v1/payments/$\{segment}
+            - name: CircuitBreaker
+              args:
+                name: payment-service-circuit-breaker
+                fallbackUri: forward:/fallback/payments
+        
+        # User Service Routes
+        - id: user-service
+          uri: http://localhost:8096
+          predicates:
+            - Path=/api/v1/users/**,/auth/**
+          filters:
+            - RewritePath=/api/v1/users/(?<segment>.*), /api/v1/users/$\{segment}
+            - RewritePath=/auth/(?<segment>.*), /auth/$\{segment}
+        
+        # Notification Service Routes
+        - id: notification-service
+          uri: http://localhost:8097
+          predicates:
+            - Path=/api/v1/notifications/**
+          filters:
+            - RewritePath=/api/v1/notifications/(?<segment>.*), /api/v1/notifications/$\{segment}
+
+# Management endpoints
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+
+# Logging
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    org.springframework.security: INFO
+    com.retail.oms: DEBUG
+
+# Resilience4j Circuit Breaker Configuration
+resilience4j:
+  circuitbreaker:
+    instances:
+      product-catalog-circuit-breaker:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        
+      order-service-circuit-breaker:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 60
+        waitDurationInOpenState: 60s
+        
+      payment-service-circuit-breaker:
+        registerHealthIndicator: true
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 30
+        waitDurationInOpenState: 120s
+
+  # Retry Configuration  
+  retry:
+    instances:
+      product-catalog-retry:
+        maxAttempts: 3
+        waitDuration: 1s
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+
+# JWT Configuration
+jwt:
+  secret: mySecretKey
+  expiration: 86400000 # 24 hours
